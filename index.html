@@ -7,79 +7,79 @@
 <style>
 *{box-sizing:border-box}
 body{margin:0;font-family:Arial,sans-serif;background:#edf2fa;color:#17243a}
-header{background:#14243d;color:white;padding:22px;font-size:24px;font-weight:bold}
-main{max-width:760px;margin:30px auto;padding:20px}
-h1{font-size:clamp(30px,6vw,48px)}
-p{line-height:1.8}
-section{background:white;border-radius:22px;padding:24px;box-shadow:0 8px 28px #14243d18}
-input{width:100%;padding:22px 8px;border:2px dashed #9bb4f4;border-radius:14px;background:#f1f5ff}
-button{width:100%;margin-top:18px;padding:18px;background:#315fe8;color:white;border:0;border-radius:14px;font-size:20px;cursor:pointer}
+header{background:#14243d;color:white;padding:22px;font-size:24px}
+main{max-width:760px;margin:auto;padding:20px}
+section{background:white;border-radius:20px;padding:20px}
+input,button{width:100%;padding:16px;margin:8px 0;border-radius:12px}
+input{background:#f1f5ff;border:2px dashed #9bb4f4}
+button{background:#315fe8;color:white;border:0;font-size:18px}
 button:disabled{opacity:.5}
-#preview{display:block;max-width:100%;max-height:350px;margin:18px auto}
+#preview img{display:block;max-width:100%;max-height:220px;margin:12px auto}
 [hidden]{display:none!important}
+@page{size:A4;margin:10mm}
+@media print{
+header,main{display:none!important}
+body{background:white}
+.page{break-after:page;page-break-after:always}
+.page:last-child{break-after:auto;page-break-after:auto}
+.page img{display:block;max-width:100%;max-height:270mm;margin:auto}
+}
+@media screen{
+#printArea{display:none}
+}
 </style>
 </head>
 <body>
 <header>PDF Studio</header>
 <main>
-<h1>حوّل صورتك إلى PDF</h1>
-<p>اختار صورة، وبعدها اضغط تنزيل PDF.</p>
+<h1>تحويل الصور إلى PDF</h1>
 <section>
-<input type="file" id="photo" accept="image/*">
-<img id="preview" alt="معاينة الصورة" hidden>
-<button id="make" disabled>تنزيل PDF</button>
-<p id="status" role="status"></p>
+<p>اختار صورة واحدة أو عدة صور.</p>
+<input type="file" id="photos" accept="image/*" multiple>
+<div id="preview"></div>
+<button id="save" disabled>حفظ بصيغة PDF</button>
 </section>
 </main>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.2/jspdf.umd.min.js"></script>
+<div id="printArea"></div>
 <script>
-const photo=document.getElementById('photo');
+const photos=document.getElementById('photos');
 const preview=document.getElementById('preview');
-const make=document.getElementById('make');
-const message=document.getElementById('status');
-let imageUrl;
-photo.onchange=()=>{
-  make.disabled=true;
-  preview.hidden=true;
-  message.textContent='';
-  if(imageUrl) URL.revokeObjectURL(imageUrl);
-  const file=photo.files[0];
-  if(!file) return;
-  imageUrl=URL.createObjectURL(file);
-  preview.onload=()=>{
-    preview.hidden=false;
-    make.disabled=false;
-  };
-  preview.onerror=()=>message.textContent='تعذر فتح الصورة';
-  preview.src=imageUrl;
-};
-make.onclick=()=>{
+const area=document.getElementById('printArea');
+const save=document.getElementById('save');
+let urls=[];
+let version=0;
+photos.onchange=async()=>{
+  const current=++version;
+  save.disabled=true;
+  preview.replaceChildren();
+  area.replaceChildren();
+  urls.forEach(u=>URL.revokeObjectURL(u));
+  urls=[];
+  const files=Array.from(photos.files);
+  if(!files.length)return;
+  const loads=[];
+  for(const file of files){
+    const url=URL.createObjectURL(file);
+    urls.push(url);
+    const img=new Image();
+    img.src=url;
+    preview.appendChild(img);
+    const page=document.createElement('div');
+    page.className='page';
+    const copy=new Image();
+    copy.src=url;
+    page.appendChild(copy);
+    area.appendChild(page);
+    loads.push(img.decode(),copy.decode());
+  }
   try{
-    if(!window.jspdf) throw new Error('library');
-    const canvas=document.createElement('canvas');
-    canvas.width=preview.naturalWidth;
-    canvas.height=preview.naturalHeight;
-    const ctx=canvas.getContext('2d');
-    ctx.fillStyle='#fff';
-    ctx.fillRect(0,0,canvas.width,canvas.height);
-    ctx.drawImage(preview,0,0);
-    const pdf=new window.jspdf.jsPDF({
-      orientation:canvas.width>canvas.height?'landscape':'portrait',
-      unit:'mm',format:'a4'
-    });
-    const w=pdf.internal.pageSize.getWidth();
-    const h=pdf.internal.pageSize.getHeight();
-    const scale=Math.min((w-20)/canvas.width,(h-20)/canvas.height);
-    const iw=canvas.width*scale;
-    const ih=canvas.height*scale;
-    pdf.addImage(canvas.toDataURL('image/jpeg',0.95),'JPEG',
-      (w-iw)/2,(h-ih)/2,iw,ih);
-    pdf.save('image.pdf');
-    message.textContent='راجع التنزيلات في المتصفح.';
+    await Promise.all(loads);
+    if(current===version)save.disabled=false;
   }catch(e){
-    message.textContent='تعذر إنشاء الملف. تأكد من اتصال الإنترنت وأعد تحميل الصفحة.';
+    if(current===version)alert('تعذر فتح إحدى الصور');
   }
 };
+save.onclick=()=>window.print();
 </script>
 </body>
 </html>
